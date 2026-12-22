@@ -1,0 +1,28 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: unzip -o "$(ls *.zip | head -n 1)" -d project
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Download hand tracking
+        working-directory: project
+        run: |
+          A=app/src/main/assets; mkdir -p $A/wasm
+          U=https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14
+          curl -fL $U/vision_bundle.mjs -o $A/vision_bundle.js
+          for f in vision_wasm_internal vision_wasm_nosimd_internal; do
+            curl -fL $U/wasm/$f.js -o $A/wasm/$f.js
+            curl -fL $U/wasm/$f.wasm -o $A/wasm/$f.wasm
+          done
+          curl -fL https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task -o $A/hand.task
+      - run: gradle assembleDebug
+        working-directory: project
+      - uses: actions/upload-artifact@v4
+        with: { name: MagicCam-apk, path: project/app/build/outputs/apk/debug/app-debug.apk }
